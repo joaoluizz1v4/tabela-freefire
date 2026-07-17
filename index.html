@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Quedas - Free Fire</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="container">
+        <!-- TELA 1: CONFIGURAÇÃO INICIAL (Otimizada) -->
+        <div id="setup-screen" class="card-setup">
+            <h2>Configuração do Campeonato</h2>
+            
+            <div class="input-group">
+                <label for="total-matches">Quantidade de Quedas</label>
+                <input type="number" id="total-matches" min="1" value="4">
+            </div>
+
+            <div class="input-group">
+                <label for="team-names">Nomes dos Times (um por linha)</label>
+                <textarea id="team-names" rows="8" placeholder="Digite os times aqui...&#10;Exemplo:&#10;LOUD&#10;FLUXO&#10;PAIN"></textarea>
+            </div>
+
+            <button class="btn-primary" onclick="startChampionship()">Iniciar Campeonato</button>
+        </div>
+
+        <!-- TELA 2: ENTRADA DE DADOS DA QUEDA -->
+        <div id="match-screen" class="hidden">
+            <div class="header-match">
+                <h2 id="match-title">Registrar Dados - Queda 1</h2>
+                <p class="subtitle">Insira os abates e selecione a colocação das equipes.</p>
+            </div>
+            
+            <form id="match-form">
+                <div id="teams-grid-container">
+                    <!-- Inserido dinamicamente via JS -->
+                </div>
+                <button type="button" class="btn-primary" onclick="submitMatchData()">Salvar e Ver Tabela</button>
+            </form>
+        </div>
+
+        <!-- TELA 3: CLASSIFICAÇÃO GERAL -->
+        <div id="leaderboard-screen" class="card-setup hidden">
+            <h2>Classificação Geral</h2>
+            <p id="current-status-text" class="subtitle">Resultados até a Queda 1</p>
+
+            <div class="table-responsive">
+                <table class="leaderboard-table">
+                    <thead>
+                        <tr>
+                            <th>Pos</th>
+                            <th>Time</th>
+                            <th>Pts Colocação</th>
+                            <th>Pts Abates</th>
+                            <th>Total Pts</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboard-body">
+                        <!-- Inserido dinamicamente via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="actions">
+                <button id="next-match-btn" class="btn-primary" onclick="nextMatch()">Próxima Queda</button>
+                <button id="restart-btn" class="btn-secondary hidden" onclick="location.reload()">Novo Campeonato</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const placementPoints = {
+            1: 12, 2: 9, 3: 8, 4: 7, 5: 6, 6: 5,
+            7: 4, 8: 3, 9: 2, 10: 1, 11: 0, 12: 0
+        };
+
+        let teams = [];
+        let totalMatches = 0;
+        let currentMatch = 1;
+
+        function startChampionship() {
+            const namesInput = document.getElementById('team-names').value.trim();
+            totalMatches = parseInt(document.getElementById('total-matches').value);
+
+            if (!namesInput) {
+                alert('Por favor, digite o nome de pelo menos um time.');
+                return;
+            }
+            if (isNaN(totalMatches) || totalMatches < 1) {
+                alert('Insira uma quantidade válida de quedas.');
+                return;
+            }
+
+            teams = namesInput.split('\n').map(name => name.trim()).filter(name => name !== "").map(name => ({
+                name: name,
+                placementPoints: 0,
+                killPoints: 0,
+                totalPoints: 0
+            }));
+
+            document.getElementById('setup-screen').classList.add('hidden');
+            setupMatchInput();
+        }
+
+        function setupMatchInput() {
+            document.getElementById('match-title').innerText = `Registrar Dados - Queda ${currentMatch} de ${totalMatches}`;
+            const container = document.getElementById('teams-grid-container');
+            container.innerHTML = ''; 
+
+            teams.forEach((team, teamIndex) => {
+                const card = document.createElement('div');
+                card.classList.add('team-card');
+                card.id = `card-team-${teamIndex}`;
+
+                card.innerHTML = `
+                    <div class="team-name">${team.name}</div>
+                    
+                    <div class="stats-inputs">
+                        <div class="stat-box">
+                            <label>KILLS</label>
+                            <input type="number" class="input-kills" data-team="${teamIndex}" min="0" value="0">
+                        </div>
+                        <div class="stat-box">
+                            <label>COL.</label>
+                            <div class="col-points-preview" id="preview-points-${teamIndex}">12</div>
+                        </div>
+                    </div>
+
+                    <div class="placement-section">
+                        <div class="placement-title">COLOCAÇÃO</div>
+                        <div class="radio-grid">
+                            ${generateRadioButtons(teamIndex)}
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn-clear" onclick="clearCard(${teamIndex})">
+                        <svg viewBox="0 0 24 24"><path d="M9 3H15M4 7H20M6 7L7.32 19.88C7.43 20.93 8.31 21.75 9.37 21.75H14.63C15.69 21.75 16.57 20.93 16.68 19.88L18 7"/></svg>
+                    </button>
+                `;
+                container.appendChild(card);
+            });
+
+            document.getElementById('match-screen').classList.remove('hidden');
+            document.getElementById('leaderboard-screen').classList.add('hidden');
+        }
+
+        function generateRadioButtons(teamIndex) {
+            let html = '';
+            for (let i = 1; i <= 12; i++) {
+                const checked = i === 1 ? 'checked' : '';
+                html += `
+                    <div class="radio-item">
+                        <input type="radio" name="placement-${teamIndex}" id="t-${teamIndex}-p-${i}" value="${i}" ${checked} onchange="updatePointsPreview(${teamIndex}, ${i})">
+                        <label for="t-${teamIndex}-p-${i}">
+                            <span class="dot"></span>${i}
+                        </label>
+                    </div>
+                `;
+            }
+            return html;
+        }
+
+        function updatePointsPreview(teamIndex, placement) {
+            const points = placementPoints[placement] || 0;
+            document.getElementById(`preview-points-${teamIndex}`).innerText = points;
+        }
+
+        function clearCard(teamIndex) {
+            const card = document.getElementById(`card-team-${teamIndex}`);
+            card.querySelector('.input-kills').value = 0;
+            const firstRadio = card.querySelector(`input[type="radio"]`);
+            if (firstRadio) {
+                firstRadio.checked = true;
+                updatePointsPreview(teamIndex, 1);
+            }
+        }
+
+        function submitMatchData() {
+            const killInputs = document.querySelectorAll('.input-kills');
+            const dataToSave = [];
+            let placementsUsed = new Set();
+
+            for (let i = 0; i < teams.length; i++) {
+                const kills = parseInt(killInputs[i].value);
+                if (isNaN(kills) || kills < 0) {
+                    alert('Verifique os campos de Kills.');
+                    return;
+                }
+
+                const selectedRadio = document.querySelector(`input[name="placement-${i}"]:checked`);
+                const placement = parseInt(selectedRadio.value);
+
+                if (placementsUsed.has(placement) && placementPoints[placement] > 0) {
+                    alert(`A colocação Top ${placement} foi selecionada mais de uma vez!`);
+                    return;
+                }
+                placementsUsed.add(placement);
+
+                dataToSave.push({ teamIndex: i, placement, kills });
+            }
+
+            dataToSave.forEach(data => {
+                const team = teams[data.teamIndex];
+                const pPoints = placementPoints[data.placement] || 0;
+                const kPoints = data.kills * 1;
+
+                team.placementPoints += pPoints;
+                team.killPoints += kPoints;
+                team.totalPoints += (pPoints + kPoints);
+            });
+
+            showLeaderboard();
+        }
+
+        function showLeaderboard() {
+            document.getElementById('match-screen').classList.add('hidden');
+            document.getElementById('leaderboard-screen').classList.remove('hidden');
+            document.getElementById('current-status-text').innerText = `Resultados acumulados até a Queda ${currentMatch} de ${totalMatches}`;
+
+            const sortedTeams = [...teams].sort((a, b) => b.totalPoints - a.totalPoints || b.killPoints - a.killPoints);
+            const tbody = document.getElementById('leaderboard-body');
+            tbody.innerHTML = '';
+
+            sortedTeams.forEach((team, index) => {
+                const tr = document.createElement('tr');
+                if (index === 0) tr.classList.add('top-1');
+                else if (index === 1) tr.classList.add('top-2');
+                else if (index === 2) tr.classList.add('top-3');
+
+                tr.innerHTML = `
+                    <td><strong>${index + 1}º</strong></td>
+                    <td>${team.name}</td>
+                    <td>${team.placementPoints}</td>
+                    <td>${team.killPoints}</td>
+                    <td><strong>${team.totalPoints}</strong></td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            if (currentMatch >= totalMatches) {
+                document.getElementById('next-match-btn').classList.add('hidden');
+                document.getElementById('restart-btn').classList.remove('hidden');
+                document.getElementById('current-status-text').innerText = `FIM DO CAMPEONATO! Tabela Final após ${totalMatches} quedas.`;
+            } else {
+                document.getElementById('next-match-btn').classList.remove('hidden');
+                document.getElementById('restart-btn').classList.add('hidden');
+            }
+        }
+
+        function nextMatch() {
+            currentMatch++;
+            setupMatchInput();
+        }
+    </script>
+</body>
+</html>
